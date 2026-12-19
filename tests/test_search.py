@@ -157,6 +157,28 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[0].url.params["sortBy"], "submittedDate")
         self.assertEqual(self.requests[0].url.params["sortOrder"], "descending")
 
+    async def test_total_results_counts_all_matches_even_with_a_one_paper_limit(self):
+        xml = FEED.replace("<entry>", """
+            <os:totalResults xmlns:os="http://a9.com/-/spec/opensearch/1.1/"> 247 </os:totalResults>
+            <entry>""")
+        self.response = httpx.Response(200, text=xml)
+        result = json.loads(await self.call(query="integrable systems", max_results=1))
+        self.assertEqual(result["total_results"], 247)
+        self.assertEqual(len(result["papers"]), 1)
+        self.assertEqual(result["papers"][0]["id"], "solv-int/9507001")
+        self.assertEqual(len(self.requests), 1)
+
+    async def test_unusable_totals_fall_back_to_the_returned_count(self):
+        for value in ("", "unknown", "-1", "0"):
+            with self.subTest(value=value):
+                xml = FEED.replace("<entry>", f"""
+                    <totalResults xmlns="http://a9.com/-/spec/opensearch/1.1/">{value}</totalResults>
+                    <entry>""")
+                self.response = httpx.Response(200, text=xml)
+                result = json.loads(await self.call(query="test"))
+                self.assertEqual(result["total_results"], 1)
+                self.assertEqual(len(result["papers"]), 1)
+
     async def test_empty_results_are_successful(self):
         self.response = httpx.Response(200, text=EMPTY_FEED)
         self.assertEqual(json.loads(await self.call(query="test")), {"total_results": 0, "papers": []})
@@ -190,10 +212,10 @@ class AtomTests(unittest.TestCase):
         ):
             with self.subTest(paper_id=paper_id):
                 feed = FEED.replace("solv-int/9507001v12", paper_id)
-                self.assertEqual(search._parse_arxiv_atom(feed)[0]["id"], expected)
+                self.assertEqual(search._parse_arxiv_atom(feed)["papers"][0]["id"], expected)
 
     def test_metadata_and_categories(self):
-        paper = search._parse_arxiv_atom(FEED)[0]
+        paper = search._parse_arxiv_atom(FEED)["papers"][0]
         self.assertEqual(paper["title"], "A title with whitespace")
         self.assertEqual(paper["authors"], ["A. Author"])
         self.assertEqual(paper["categories"], ["nlin.SI", "math-ph"])

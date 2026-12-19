@@ -74,6 +74,9 @@ For example, search with `{"query": "ti:\"neural networks\"", "categories": ["cs
 Categories are combined with OR and restrict the query. `date_from` and `date_to`
 are inclusive submission dates in `YYYY-MM-DD` format (UTC). Searches return 10
 papers by default, up to 50, sorted by relevance or by newest submission date.
+`total_results` reports how many papers match the query across arXiv. Use
+`len(papers)` for the number returned in this response. If arXiv omits the total
+or supplies an unusable count, `total_results` falls back to that page size.
 Search requests share a three-second throttle; rate-limit errors ask you to wait
 before retrying.
 
