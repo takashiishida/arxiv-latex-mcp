@@ -24,6 +24,7 @@ ARXIV_API_URL = "https://export.arxiv.org/api/query"
 ARXIV_NS = {
     "atom": "http://www.w3.org/2005/Atom",
     "arxiv": "http://arxiv.org/schemas/atom",
+    "opensearch": "http://a9.com/-/spec/opensearch/1.1/",
 }
 ARXIV_HEADERS = {
     "User-Agent": f"arxiv-latex-mcp/{__version__} (https://github.com/takashiishida/arxiv-latex-mcp)"
@@ -139,7 +140,7 @@ async def _rate_limited_get(client: httpx.AsyncClient, params: dict[str, str | i
     raise RuntimeError("arXiv request timed out after retry")
 
 
-def _parse_arxiv_atom(xml_text: str) -> list[dict[str, Any]]:
+def _parse_arxiv_atom(xml_text: str) -> dict[str, Any]:
     """Parse metadata, preserving old-style IDs and rejecting API error feeds."""
     try:
         root = ET.fromstring(xml_text)
@@ -175,7 +176,12 @@ def _parse_arxiv_atom(xml_text: str) -> list[dict[str, Any]]:
             "published": entry.findtext("atom:published", "", ARXIV_NS).strip(),
             "url": pdf_url,
         })
-    return results
+    # The feed total covers the full query, even when max_results limits this page.
+    try:
+        total = int(root.findtext("opensearch:totalResults", "", ARXIV_NS))
+    except ValueError:
+        total = len(results)
+    return {"total_results": max(total, len(results)), "papers": results}
 
 
 async def handle_search(arguments: dict[str, Any]) -> list[types.TextContent]:
@@ -183,9 +189,9 @@ async def handle_search(arguments: dict[str, Any]) -> list[types.TextContent]:
         params = _search_params(arguments)
         async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
             response = await _rate_limited_get(client, params)
-        results = _parse_arxiv_atom(response.text)
-        result = json.dumps({"total_results": len(results), "papers": results}, indent=2)
-        logger.info("Search returned %s results", len(results))
+        page = _parse_arxiv_atom(response.text)
+        result = json.dumps(page, indent=2)
+        logger.info("Search returned %s papers", len(page["papers"]))
     except httpx.TimeoutException:
         result = "Error: arXiv search timed out. Try again later."
     except httpx.HTTPStatusError as exc:
