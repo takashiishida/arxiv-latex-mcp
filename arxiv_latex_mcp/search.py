@@ -45,6 +45,9 @@ SEARCH_TOOL = types.Tool(
         'cs.AI, cs.LG, stat.ML, and quant-ph are ORed together and restrict the '
         'query. Dates are inclusive submission dates in YYYY-MM-DD format (UTC). '
         'Pass a returned id to get_paper_prompt to read the LaTeX source. '
+        'total_results is the full match count; at most max_results papers are '
+        'returned. If it is larger than the number returned, narrow the query, '
+        'categories, or dates to see others. '
         'Requests are throttled; on rate-limit errors, wait 60s before retrying.'
     ),
     inputSchema={
